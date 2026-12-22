@@ -345,8 +345,86 @@ class MainActivity : Activity() {
         systemRow(systems, "Body / A-C • البودي والمكيف", "غير مدعوم", muted)
         page.addView(systems)
 
+        page.addView(buildAdvancedDiagnosticsCard())
         page.addView(resultPanel())
         return scrollPage(page)
+    }
+
+    private fun buildAdvancedDiagnosticsCard(): View {
+        val advanced = card()
+        advanced.addView(text("الخدمات المتقدمة وحالة التوثيق", 15f, white, true))
+        advanced.addView(
+            text(
+                "معرّف الخدمة القياسي لا يثبت دعم ECU بعينه. لا توجد حاليًا بيانات Toyota موثقة لعناوين الوحدات أو DID أو Routine ID لهذا التطبيق.",
+                11f,
+                muted
+            )
+        )
+
+        fun addServices(title: String, services: List<DiagnosticServiceDefinition>) {
+            advanced.addView(text(title, 12f, mint, true).apply {
+                setPadding(0, dp(10), 0, dp(2))
+            })
+            services.forEach { service ->
+                val operationNote = when (service.operationType) {
+                    DiagnosticOperationType.READ_ONLY -> "قراءة"
+                    DiagnosticOperationType.CLEAR -> "مسح — يتطلب تأكيدًا"
+                    DiagnosticOperationType.SESSION -> "جلسة — غير مفعّلة"
+                    DiagnosticOperationType.RESET -> "إعادة تشغيل — غير مفعّلة"
+                    DiagnosticOperationType.SECURITY -> "أمني — غير مفعّل"
+                    DiagnosticOperationType.COMMUNICATION_CONTROL -> "تحكم اتصال — غير مفعّل"
+                    DiagnosticOperationType.WRITE -> "كتابة — غير مفعّلة"
+                    DiagnosticOperationType.ACTUATION -> "تحكم — غير مفعّل"
+                    DiagnosticOperationType.ROUTINE -> "روتين — لا توجد معرفات موثقة"
+                }
+                advanced.addView(
+                    text(
+                        "${service.serviceHex} • ${service.nameAr} — $operationNote؛ ${service.verificationStatus.labelAr}" +
+                            service.subFunctions.takeIf { it.isNotEmpty() }?.let { " • SF ${it.joinToString("/")}" }.orEmpty() +
+                            service.parameters.takeIf { it.isNotEmpty() }?.let { " • ${it.joinToString("/")}" }.orEmpty(),
+                        11f,
+                        if (service.operationType == DiagnosticOperationType.READ_ONLY) white else muted
+                    ).apply {
+                        setPadding(0, dp(4), 0, dp(4))
+                    }
+                )
+            }
+        }
+
+        addServices("OBD-II • SAE J1979", ToyotaDiagnosticsCatalog.obdServices)
+        addServices("UDS • ISO 14229", ToyotaDiagnosticsCatalog.udsServices)
+        advanced.addView(text("تغطية الوحدات والوظائف المطلوبة", 12f, mint, true).apply {
+            setPadding(0, dp(10), 0, dp(2))
+        })
+        ToyotaDiagnosticsCatalog.featureCandidates
+            .groupBy { it.type }
+            .forEach { (type, candidates) ->
+                advanced.addView(text(type.labelAr, 11f, white, true).apply {
+                    setPadding(0, dp(7), 0, dp(1))
+                })
+                candidates.forEach { candidate ->
+                    val safetyNote = if (candidate.requiresSafetyProcedure) " • يتطلب توثيق السلامة" else ""
+                    advanced.addView(
+                        text(
+                            "${candidate.id} • ${candidate.ecuName}: ${candidate.nameAr} — ${candidate.verificationStatus.labelAr}$safetyNote",
+                            10f,
+                            muted
+                        ).apply {
+                            setPadding(0, dp(3), 0, dp(3))
+                        }
+                    )
+                }
+            }
+        advanced.addView(
+            text(
+                "معرّفات Routine الموثقة: ${ToyotaDiagnosticsCatalog.routines.size}. لا يُرسل أي أمر UDS أو اختبار مشغّل من هذه القائمة.",
+                11f,
+                Color.rgb(255, 193, 103)
+            ).apply {
+                setPadding(0, dp(10), 0, 0)
+            }
+        )
+        return advanced
     }
 
     private fun buildConnectionPage(): View {
